@@ -28,6 +28,9 @@
 /engine-src/
 /.cache/
 
+# Local HyperFrames promo project (published assets live in docs/media/)
+/pulsar-promo/
+
 # Training workspace
 /training/.venv/
 /training/data/
