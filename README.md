@@ -10,9 +10,9 @@
 
 [![Support Pulsar on DonationAlerts](https://img.shields.io/badge/Support%20Pulsar-DonationAlerts-FF6B35?style=for-the-badge&labelColor=1f2328)](https://www.donationalerts.com/r/zenixx5678)
 
-[![Watch the 36-second Pulsar demo](docs/media/pulsar-promo-poster.webp)](docs/media/pulsar-promo.mp4)
+[![Watch the 36-second Pulsar demo](docs/media/pulsar-promo-poster.webp)](https://cdn.jsdelivr.net/gh/zenixx5678/pulsar@main/docs/media/pulsar-promo.mp4)
 
-**Watch the 36-second demo (MP4)** · English captions; the app interface in the recording is Russian.
+**Watch the 36-second demo (MP4)** — plays in your browser · [download from the repository](docs/media/pulsar-promo.mp4) · English captions; the app interface in the recording is Russian.
 
 **Version:** 0.2.1 · **Platform:** Windows 10/11 x64 · **UI language:** Russian
 

@@ -14,6 +14,10 @@
 
 **Скачать:** [последний релиз](https://github.com/zenixx5678/pulsar/releases/latest) · [English README](README.md)
 
+[![Смотреть 36-секундное демо Pulsar](docs/media/pulsar-promo-poster.webp)](https://cdn.jsdelivr.net/gh/zenixx5678/pulsar@main/docs/media/pulsar-promo.mp4)
+
+**Смотреть 36-секундное демо (MP4)** — открывается в браузере · [скачать из репозитория](docs/media/pulsar-promo.mp4) · английские титры, интерфейс приложения на записи русский.
+
 ## Скачать и запустить
 
 1. Скачайте `Pulsar-0.2.1-win64-portable.zip` со страницы [Releases](https://github.com/zenixx5678/pulsar/releases/latest).
