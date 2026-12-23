@@ -2,9 +2,9 @@
 
 Локальная исследовательская станция для Windows: собственный LLM-движок, поиск по открытому вебу, чтение страниц, цитаты и офлайн-библиотека. Без аккаунтов, облачных AI-API и телеметрии.
 
-[![CI](https://github.com/Black12341212/pulsar/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Black12341212/pulsar/actions/workflows/ci.yml)
+[![CI](https://github.com/zenixx5678/pulsar/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zenixx5678/pulsar/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/Black12341212/pulsar)](https://github.com/Black12341212/pulsar/releases/latest)
+[![Release](https://img.shields.io/github/v/release/zenixx5678/pulsar)](https://github.com/zenixx5678/pulsar/releases/latest)
 
 [English](README.md) | Русский
 
@@ -12,11 +12,11 @@
 
 Версия: **0.2.1** · Интерфейс: русский · Платформа: Windows 10/11 x64
 
-**Скачать:** [последний релиз](https://github.com/Black12341212/pulsar/releases/latest) · [English README](README.md)
+**Скачать:** [последний релиз](https://github.com/zenixx5678/pulsar/releases/latest) · [English README](README.md)
 
 ## Скачать и запустить
 
-1. Скачайте `Pulsar-0.2.1-win64-portable.zip` со страницы [Releases](https://github.com/Black12341212/pulsar/releases/latest).
+1. Скачайте `Pulsar-0.2.1-win64-portable.zip` со страницы [Releases](https://github.com/zenixx5678/pulsar/releases/latest).
 2. Распакуйте архив в любую папку.
 3. Скачайте модель (~2,4 ГБ) и проверьте SHA256:
 
