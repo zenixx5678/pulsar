@@ -81,7 +81,7 @@ foreach ($optional in @("scout", "loras")) {
     }
 }
 
-foreach ($doc in @("README.md", "README.en.md", "THIRD-PARTY.md", "LICENSE")) {
+foreach ($doc in @("README.md", "README.ru.md", "README.en.md", "THIRD-PARTY.md", "LICENSE")) {
     $source = Join-Path $Root $doc
     if (Test-Path $source) {
         Copy-Item -LiteralPath $source -Destination $Output

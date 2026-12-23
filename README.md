@@ -1,59 +1,73 @@
 # Pulsar
 
-Локальная исследовательская станция для Windows: собственный LLM-движок, поиск по открытому вебу, чтение страниц, цитаты и офлайн-библиотека. Без аккаунтов, облачных AI-API и телеметрии.
+**A local research station for Windows** — a private LLM engine, web search, page reading, citations, and an offline library. No accounts, no cloud AI APIs, no telemetry.
 
 [![CI](https://github.com/Black12341212/pulsar/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Black12341212/pulsar/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/Black12341212/pulsar)](https://github.com/Black12341212/pulsar/releases/latest)
 
-Версия: **0.2.1** · Интерфейс: русский · Платформа: Windows 10/11 x64
+[English](README.md) | [Русский](README.ru.md)
 
-**Скачать:** [последний релиз](https://github.com/Black12341212/pulsar/releases/latest) · [English summary](README.en.md)
+[![Support Pulsar on DonationAlerts](https://img.shields.io/badge/Support%20Pulsar-DonationAlerts-FF6B35?style=for-the-badge&labelColor=1f2328)](https://www.donationalerts.com/r/zenixx5678)
 
-## Скачать и запустить
+[![Watch the 36-second Pulsar demo](docs/media/pulsar-promo-poster.webp)](docs/media/pulsar-promo.mp4)
 
-1. Скачайте `Pulsar-0.2.1-win64-portable.zip` со страницы [Releases](https://github.com/Black12341212/pulsar/releases/latest).
-2. Распакуйте архив в любую папку.
-3. Скачайте модель (~2,4 ГБ) и проверьте SHA256:
+**Watch the 36-second demo (MP4)** · English captions; the app interface in the recording is Russian.
+
+**Version:** 0.2.1 · **Platform:** Windows 10/11 x64 · **UI language:** Russian
+
+**Download:** [latest release](https://github.com/Black12341212/pulsar/releases/latest)
+
+## Download and run
+
+1. Download `Pulsar-0.2.1-win64-portable.zip` from [Releases](https://github.com/Black12341212/pulsar/releases/latest).
+2. Extract the archive to any folder.
+3. Download the model (~2.4 GB) and verify its SHA256:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\fetch-model.ps1
 ```
 
-Модель не входит в zip: GitHub принимает файлы релиза до 2 ГиБ, а веса занимают 2,33 ГиБ. Скрипт скачивает `Qwen3-4B-Instruct-2507-Q4_K_M.gguf` из репозитория Unsloth и сверяет хеш.
+The model is not included in the ZIP because GitHub limits each release asset to 2 GiB, while the weights are 2.33 GiB. The script downloads `Qwen3-4B-Instruct-2507-Q4_K_M.gguf` from the Unsloth repository and verifies its hash.
 
-4. Запустите `Pulsar.exe`.
+4. Run `Pulsar.exe`.
 
-> Exe не подписан: SmartScreen может показать предупреждение. Скачивайте только из Releases этого репозитория и проверяйте SHA256 из `SHA256SUMS.txt`.
+> The executable is unsigned, so Windows SmartScreen may show a warning. Download only from this repository's Releases and verify `SHA256SUMS.txt`.
 
-## Что нового в 0.2.1
+## What's new in 0.2.1
 
-- **Закрыт локальный CORS-доступ.** `llama-server` теперь принимает CORS только от localhost, поэтому сторонние сайты не могут обращаться к локальному API движка. Приложение общается с движком из Rust, на его работу это не влияет.
+- **Local CORS access is closed.** `llama-server` now accepts CORS requests only from localhost, so third-party websites cannot reach the local engine API. The app talks to the engine from Rust, so its operation is unaffected.
 
-## Что нового в 0.2.0
+## What's new in 0.2.0
 
-- **Быстрее ответы.** Движок сам подбирает число слоёв под свободную видеопамять: на GTX 1650 4 ГБ Qwen3-4B уходит на GPU целиком. При нехватке памяти число слоёв уменьшается автоматически.
-- **Меньше ожидания.** Сокращён промпт, включён кэш повторного использования контекста, источники читаются параллельно, текст ответа рисуется через `requestAnimationFrame`.
-- **Четыре темы.** «Пульсар» (янтарная), «Графит» (синяя), «Тайга» (зелёная) и светлая «Бумага». Тема применяется сразу и не перезапускает движок. Фон стартового экрана со свечением и импульсами можно отключить в оформлении.
-- **Встроенная типографика.** Inter для интерфейса и Literata для ответов, с полной кириллицей. Шрифты лежат внутри приложения и работают офлайн; есть выбор размера текста.
-- **Измеримость.** В «Пути ответа» видны время до первого токена, объём промпта и скорость генерации. Кнопка «Проверить скорость» в настройках измеряет машину на реалистичном промпте.
+- **Faster answers.** The engine picks the number of layers based on free video memory: on a GTX 1650 4 GB, Qwen3-4B fits entirely on the GPU. When memory is tight, the number of layers is reduced automatically.
+- **Less waiting.** The prompt is shorter, context reuse caching is enabled, sources are read in parallel, and streamed answer text is rendered through `requestAnimationFrame`.
+- **Four themes.** Pulsar (amber), Graphite (blue), Taiga (green), and the light Paper theme. A theme applies instantly without restarting the engine. The startup screen background with its glow and pulses can be disabled in Appearance settings.
+- **Built-in typography.** Inter for the interface and Literata for answers, with full Cyrillic support. The fonts are bundled with the app and work offline; text size is adjustable.
+- **Measurability.** The Answer path panel shows time to first token, prompt size, and generation speed. The Check speed button in Settings benchmarks your machine on a realistic prompt.
 
-Старые `settings.json` и история загружаются без миграций: новые поля получают значения по умолчанию.
+Existing `settings.json` files and history load without migrations: new fields receive default values.
 
-## Что умеет
+## Features
 
-- **Ответ** — локальная модель Qwen3-4B-Instruct-2507 Q4_K_M без выхода в интернет.
-- **Поиск** — один проход по вебу: несколько поисковых адаптеров, чтение страниц, отбор источников, ответ с цитатами `[n]`.
-- **Исследование** — больше запросов и источников, развёрнутый ответ с разделами.
-- **Библиотека** — прочитанные страницы сохраняются в SQLite с полнотекстовым поиском (FTS5) и работают офлайн.
-- **Цитаты** — каждая ссылка `[n]` в ответе открывает соответствующий источник в панели справа.
-- **Честность** — если источники не покрывают сущность из вопроса (например, конкретную видеокарту), модель обязана сказать об этом, а не додумывать совместимость или характеристики.
+- **Answer** — local Qwen3-4B-Instruct-2507 Q4_K_M inference without an internet connection.
+- **Search** — one pass over the web: multiple search adapters, page reading, source selection, and an answer with `[n]` citations.
+- **Research** — more queries and sources, with a longer structured answer.
+- **Library** — pages you have read are stored in SQLite with full-text search (FTS5) and remain available offline.
+- **Citations** — every `[n]` link in an answer opens the matching source in the panel on the right.
+- **Honesty** — if the sources do not cover an entity in the question (for example, a specific graphics card), the model must say so instead of inventing compatibility or specifications.
 
-Поиск не имеет собственных квот приложения. Внешние поисковые системы могут ограничивать частоту запросов; кэш и локальный индекс снижают нагрузку. Полностью независимый от внешних движков режим — работа по уже сохранённой библиотеке.
+Search has no application-level quotas. External search engines may rate-limit requests; caching and the local index reduce the load. For a mode that does not depend on external engines at all, work from your saved library.
 
-## Portable-запуск
+## Privacy and network access
 
-Скопируйте папку `Pulsar` целиком в любое место и запустите `Pulsar.exe`. Установка и права администратора не нужны.
+Local inference, the library, history, and settings stay on your machine. There are no accounts, no cloud AI APIs, and no telemetry.
+
+Web search is different: when you use Search or Research, your queries are sent to external search providers, and reading a page sends a request to that website. Search queries and fetched pages are cached locally. Use the library when you want to work without any network requests.
+
+## Portable setup
+
+Copy the entire `Pulsar` folder to any location and run `Pulsar.exe`. No installation or administrator rights are required.
 
 ```
 Pulsar\
@@ -67,85 +81,86 @@ Pulsar\
   llm\
     models\
       qwen3-4b-instruct-2507-q4_k_m.gguf
-  data\            <- создаётся при первом запуске
+  data\            <- created on first launch
   scripts\
     fetch-model.ps1
     verify-release.ps1
   licenses\
   README.md
+  README.ru.md
   README.en.md
   THIRD-PARTY.md
   LICENSE
 ```
 
-Требования:
+Requirements:
 
-- Windows 10/11 x64 и WebView2 Runtime (в Windows 11 уже установлен);
-- видеокарта с Vulkan (рекомендуется NVIDIA GTX 1650 4 ГБ или новее) либо запуск на CPU;
-- 8 ГБ RAM минимум, 16 ГБ рекомендуется;
-- около 4 ГБ на диске: модель ~2,5 ГБ плюс индекс и кэш.
+- Windows 10/11 x64 and WebView2 Runtime (already included in Windows 11);
+- a Vulkan-capable GPU (NVIDIA GTX 1650 4 GB or newer recommended), or CPU inference;
+- 8 GB RAM minimum, 16 GB recommended;
+- about 4 GB of disk space: the model is ~2.5 GB, plus the index and cache.
 
-Если модели нет, `Pulsar.exe` сообщит об этом; выполните `scripts\fetch-model.ps1` и запустите приложение снова. Первый запуск занимает несколько секунд: приложение поднимает `llama-server.exe`, проверяет здоровье движка и только затем открывает рабочее пространство. При повторном запуске движок загружается из кэша ОС быстрее.
+If the model is missing, `Pulsar.exe` reports it; run `scripts\fetch-model.ps1` and start the app again. The first launch takes a few seconds: the app starts `llama-server.exe`, checks engine health, and only then opens the workspace. Later launches are faster because the engine loads from the OS cache.
 
-## Проверка целостности
+## Verifying file integrity
 
-В релизе лежит `SHA256SUMS.txt`. Проверить скачанные файлы можно так:
+The release includes `SHA256SUMS.txt`. To check a downloaded file:
 
 ```powershell
 Get-FileHash .\Pulsar-0.2.1-win64-portable.zip -Algorithm SHA256
 ```
 
-Хеш должен совпасть со строкой в `SHA256SUMS.txt`. Для модели:
+The hash must match the corresponding line in `SHA256SUMS.txt`. For the model:
 
 ```powershell
 Get-FileHash .\llm\models\qwen3-4b-instruct-2507-q4_k_m.gguf -Algorithm SHA256
 # 3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597
 ```
 
-## Одна папка данных
+## One data folder
 
-Все изменяемые данные лежат только в `data\` рядом с `Pulsar.exe`:
+All mutable data lives only in `data\` next to `Pulsar.exe`:
 
-| Путь | Назначение |
+| Path | Purpose |
 | --- | --- |
-| `data\pulsar.db` | сессии, сообщения, прочитанные страницы, фрагменты, FTS-индекс |
-| `data\settings.json` | настройки движка, генерации и поиска |
-| `data\logs\` | журналы движка, Tauri и конвейера |
-| `data\cache\` | кэш поисковых запросов и страниц |
-| `data\webview\` | профиль WebView2 |
-| `data\tmp\` | временные файлы, сюда же перенаправлены TMP/TEMP |
+| `data\pulsar.db` | sessions, messages, read pages, chunks, FTS index |
+| `data\settings.json` | engine, generation, and search settings |
+| `data\logs\` | engine, Tauri, and pipeline logs |
+| `data\cache\` | cached search queries and pages |
+| `data\webview\` | WebView2 profile |
+| `data\tmp\` | temporary files; TMP/TEMP are redirected here |
 
-Чтобы сбросить приложение, закройте его и удалите `data\`. Чтобы перенести на другой компьютер, скопируйте всю папку `Pulsar` вместе с `data\` — история и индекс сохранятся.
+To reset the app, close it and delete `data\`. To move Pulsar to another computer, copy the entire `Pulsar` folder including `data\`; your history and index will be preserved.
 
-Переменная окружения `PULSAR_ROOT` позволяет явно задать корень приложения (папку, содержащую `engine\`, `llm\` и `data\`).
+The `PULSAR_ROOT` environment variable lets you set the application root explicitly (the folder containing `engine\`, `llm\`, and `data\`).
 
-## Как это устроено
+## How it works
 
-- **Оболочка:** Tauri 2 + React 19 + Zustand, собственный titlebar, четыре темы (три тёмные и светлая), встроенные Inter и Literata.
-- **Оркестратор:** Rust-бэкенд Tauri; общие крейты `pulsar-core`, `pulsar-search`, `pulsar-brain`.
-- **LLM:** `llama.cpp` с Vulkan-бэкендом и CPU-фолбэком, OpenAI-совместимый SSE, точные `usage`/`timings` в финальном чанке. Супервизор сам запускает движок, проверяет `/health` и переиспользует уже запущенный сервер на порту `8099`.
-- **Поиск:** DuckDuckGo HTML, Bing HTML, Wikipedia API (один точный запрос по якорю вопроса; ru/en по языку) и Bing News RSS. Результаты объединяются через Reciprocal Rank Fusion, затем эвристически ранжируются. Wikipedia с 2026 года ограничивает анонимные API-запросы, поэтому адаптер работает как best-effort и не влияет на остальные движки.
-- **Чтение:** загрузка с учётом кодировки, извлечение основного текста, отсечение навигации/комментариев/рекламы, структурные границы `article/main/body`.
-- **Память:** SQLite (WAL), страницы и чанки, FTS5 с LIKE-фолбэком, кэш поисковых запросов.
-- **Достоверность:** жёсткие правила цитирования, проверка покрытия сущностей вопроса, удаление/проверка выдуманных номеров источников.
+- **Shell:** Tauri 2 + React 19 + Zustand, a custom title bar, four themes (three dark and one light), and bundled Inter and Literata.
+- **Orchestrator:** Rust backend inside Tauri, with shared `pulsar-core`, `pulsar-search`, and `pulsar-brain` crates.
+- **LLM:** `llama.cpp` with a Vulkan backend and CPU fallback, OpenAI-compatible SSE, and exact `usage`/`timings` in the final chunk. The supervisor starts the engine, checks `/health`, and reuses an engine already running on port `8099`.
+- **Search:** DuckDuckGo HTML, Bing HTML, Wikipedia API (one exact query anchored to the question; Russian or English based on the query language), and Bing News RSS. Results are merged with Reciprocal Rank Fusion and then ranked heuristically. Wikipedia has been limiting anonymous API requests in 2026, so its adapter is best-effort and does not affect the other engines.
+- **Reading:** encoding-aware fetching, main-text extraction, removal of navigation, comments, and ads, and structural `article`/`main`/`body` boundaries.
+- **Memory:** SQLite (WAL), pages and chunks, FTS5 with a LIKE fallback, and a search query cache.
+- **Reliability:** strict citation rules, entity coverage checks for the question, and removal or verification of invented source numbers.
 
-## Сборка из исходников
+## Build from source
 
-Нужны: Rust (MSVC toolchain, версия зафиксирована в `rust-toolchain.toml`), Node.js 22+, pnpm 12+, CMake/Ninja и Visual Studio Build Tools (или портативный MSVC). Для Vulkan-сборки llama.cpp — Vulkan SDK. Версия llama.cpp и команды сборки движка описаны в [docs/ENGINE.md](docs/ENGINE.md).
+You need Rust (MSVC toolchain, version pinned in `rust-toolchain.toml`), Node.js 22+, pnpm 12+, CMake/Ninja, and Visual Studio Build Tools (or portable MSVC). For the Vulkan build of llama.cpp, you also need the Vulkan SDK. The llama.cpp version and engine build commands are described in [docs/ENGINE.md](docs/ENGINE.md).
 
 ```powershell
-# фронтенд
+# frontend
 pnpm install
 pnpm build
 
-# dev-режим Tauri (Vite + Rust)
+# Tauri dev mode (Vite + Rust)
 pnpm tauri dev
 
-# release-сборка; bundle.active=false, поэтому создаётся только exe
+# release build; bundle.active=false, so only the exe is produced
 pnpm tauri build
 ```
 
-Исходник движка не входит в git-репозиторий: используйте исходный архив из Releases или скачайте его по инструкции из `docs/ENGINE.md`. Движок собирается отдельно из `engine-src\llama.cpp-master`:
+The engine source is not stored in the git repository: use the source archive from Releases or follow [docs/ENGINE.md](docs/ENGINE.md). The engine is built separately from `engine-src\llama.cpp-master`:
 
 ```powershell
 cmake -S engine-src\llama.cpp-master -B engine-src\llama.cpp-master\build-vulkan -G Ninja `
@@ -153,51 +168,57 @@ cmake -S engine-src\llama.cpp-master -B engine-src\llama.cpp-master\build-vulkan
 cmake --build engine-src\llama.cpp-master\build-vulkan --target llama-server
 ```
 
-Скопируйте `llama-server.exe` и все `ggml*.dll`, `llama*.dll`, `mtmd.dll` в `engine\`. Модель Q4_K_M можно скачать скриптом `scripts\fetch-model.ps1`; она кладётся в `llm\models\qwen3-4b-instruct-2507-q4_k_m.gguf`.
+Copy `llama-server.exe` and all `ggml*.dll`, `llama*.dll`, and `mtmd.dll` files into `engine\`. The Q4_K_M model can be downloaded with `scripts\fetch-model.ps1`; it is placed at `llm\models\qwen3-4b-instruct-2507-q4_k_m.gguf`.
 
-Готовый portable-пакет собирается скриптом:
+The ready-to-use portable folder is assembled by:
 
 ```powershell
-# slim-пакет без модели (так собирается GitHub-релиз)
+# slim package without the model (the GitHub release is built this way)
 powershell -ExecutionPolicy Bypass -File scripts\package-portable.ps1 -SkipModel
 
-# полный пакет с моделью для локальной раздачи
+# full package with the model for local distribution
 powershell -ExecutionPolicy Bypass -File scripts\package-portable.ps1
 ```
 
-Результат — `release\Pulsar\` с exe, движком, скриптами и пустой папкой `data\`.
+The result is `release\Pulsar\` with the exe, engine, scripts, docs, and an empty `data\` folder. The release ZIP and `SHA256SUMS.txt` are produced by `scripts\build-release.ps1` after the release tag is created.
 
-### Scout и LoRA
+### Scout and LoRA
 
-Оба файла необязательны. Без них Pulsar работает как обычно.
+Both files are optional. Pulsar works normally without them.
 
-- `llm\scout\pulsar-scout.gguf` — крошечный планировщик запросов. При наличии
-  запускается вторым `llama-server` на порту `8100`; режим «Исследование»
-  получает от него три дополнительных запроса, а при ошибке откатывается
-  на Qwen3-4B и эвристику.
-- `llm\loras\pulsar-lora.gguf` — LoRA-адаптер стиля Pulsar. Подхватывается
-  основным движком через `--lora`.
+- `llm\scout\pulsar-scout.gguf` — a tiny query planner. When present, it starts as a second `llama-server` on port `8100`. Research mode gets three additional queries from it; on failure, Pulsar falls back to Qwen3-4B and heuristics.
+- `llm\loras\pulsar-lora.gguf` — a LoRA adapter for Pulsar's writing style. The main engine picks it up through `--lora`.
 
-Обучение, экспорт в GGUF и проверка описаны в [training/README.md](training/README.md).
+Training, GGUF export, and verification are described in [training/README.md](training/README.md).
 
-## Если что-то не работает
+## Troubleshooting
 
-- **«Движок не запущен»** — проверьте `data\logs\engine.log` и свободен ли порт `8099`. Порт можно сменить в настройках.
-- **Медленно на 4 ГБ VRAM** — оставьте «Автоматически выбирать слои»: движок сам подберёт оффлоад и отступит при нехватке памяти. В ручном режиме уменьшите число слоёв или контекст; квантованный KV-кэш включён по умолчанию.
-- **Поиск вернул мало результатов** — внешние движки могли ограничить частоту; повторите позже или используйте библиотеку.
-- **Нет WebView2** — установите WebView2 Runtime от Microsoft.
-- **Нужно начать с нуля** — закройте приложение и удалите `data\`.
+- **"Engine is not running"** — check `data\logs\engine.log` and whether port `8099` is free. The port can be changed in Settings.
+- **Slow on 4 GB VRAM** — keep Automatically choose layers enabled: the engine picks the offload split and backs off when memory is tight. In manual mode, reduce the number of layers or the context size; the quantized KV cache is enabled by default.
+- **Search returned few results** — external engines may be rate-limiting requests; try again later or use the library.
+- **No WebView2** — install the WebView2 Runtime from Microsoft.
+- **Need a clean start** — close the app and delete `data\`.
 
-## Лицензии
+## Licenses
 
-Код Pulsar — MIT. Модель Qwen3-4B-Instruct-2507 (квантование Unsloth) — Apache 2.0. llama.cpp — MIT, SPIRV-Headers — MIT/Apache 2.0. Шрифты Inter и Literata — SIL OFL 1.1. Полные сведения, хеш модели и ссылки: [THIRD-PARTY.md](THIRD-PARTY.md).
+Pulsar source code is MIT-licensed. The Qwen3-4B-Instruct-2507 model (Unsloth quantization) is Apache 2.0. llama.cpp is MIT, and SPIRV-Headers is MIT/Apache 2.0. The Inter and Literata fonts are SIL OFL 1.1. Full details, the model hash, and links are in [THIRD-PARTY.md](THIRD-PARTY.md).
 
-Pulsar — независимый проект и не связан с Apache Pulsar.
+Pulsar is an independent project and is not affiliated with Apache Pulsar.
 
-## Дальше
+## Contributing
 
-- Pulsar-Scout — каркас обучения и baseline готовы; нужен датасет реальных
-  вопросов вместо синтетических шаблонов.
-- LoRA для Qwen3-4B — экспорт сессий и QLoRA-скрипт готовы; нужно обучение
-  на GPU с достаточным объёмом VRAM.
-- Больше поисковых адаптеров и собственный краулер с офлайн-ранжированием.
+Bug reports, fixes, and documentation improvements are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for build and contribution guidelines.
+
+## Support Pulsar
+
+Pulsar is a free, independent project. If it saves you time, you can support its development on DonationAlerts:
+
+[![Support Pulsar on DonationAlerts](https://img.shields.io/badge/Support%20Pulsar-DonationAlerts-FF6B35?style=for-the-badge&labelColor=1f2328)](https://www.donationalerts.com/r/zenixx5678)
+
+Donations are optional and do not unlock features or change the license.
+
+## Roadmap
+
+- **Pulsar-Scout** — the training scaffold and baseline are ready; it needs a dataset of real questions instead of synthetic templates.
+- **LoRA for Qwen3-4B** — session export and the QLoRA script are ready; training needs a GPU with enough VRAM.
+- **More search adapters** and an in-house crawler with offline ranking.
