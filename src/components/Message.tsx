@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   AlertTriangle,
   Check,
+  Compass,
   Copy,
   ExternalLink,
   PanelRight,
@@ -19,6 +20,7 @@ const MODE_LABEL: Record<string, string> = {
   answer: "локальный ответ",
   search: "веб-поиск",
   research: "исследование",
+  library: "по библиотеке",
 };
 
 function timeOf(ts: number) {
@@ -29,10 +31,12 @@ export function Message({
   message,
   streaming,
   onRetry,
+  onDeeper,
 }: {
   message: ChatMessage;
   streaming: boolean;
   onRetry?: () => void;
+  onDeeper?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   const setSourcesOpen = useStore((s) => s.setSourcesOpen);
@@ -153,6 +157,12 @@ export function Message({
                 {copied ? <Check size={13} /> : <Copy size={13} />}
                 {copied ? "Скопировано" : "Копировать"}
               </button>
+              {onDeeper && (
+                <button className="text-action" onClick={onDeeper}>
+                  <Compass size={13} />
+                  Копнуть глубже
+                </button>
+              )}
               {onRetry && (
                 <button className="text-action" onClick={onRetry}>
                   <RefreshCw size={13} />

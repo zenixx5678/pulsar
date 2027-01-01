@@ -29,6 +29,7 @@ pub struct ChatJob {
     pub model: String,
     pub history: Vec<ChatTurn>,
     pub cancel: Arc<AtomicBool>,
+    pub deepen: bool,
 }
 
 pub struct PipelineResult {
@@ -70,17 +71,82 @@ pub async fn run(job: ChatJob, db_path: PathBuf, sink: &dyn ChatSink) -> Result<
     let engine = EngineClient::new(job.port);
     let mut sources: Vec<Source> = Vec::new();
 
-    let use_web = job.mode != "answer" && job.settings.search_enabled;
+    let use_web = matches!(job.mode.as_str(), "search" | "research") && job.settings.search_enabled;
     let mut read_count = 0usize;
     let mut planned_queries: Vec<String> = Vec::new();
 
-    if use_web {
+    if job.mode == "library" {
+        emitter.stage("plan", "Поиск по библиотеке", None);
+        let query = contextual_query(&job.text, &job.history);
+        let limit = job.settings.source_count.clamp(3, 10) as usize;
+        let pages = db.library_search(&query, limit).unwrap_or_default();
+        for (position, page) in pages.iter().enumerate() {
+            let content = db
+                .get_page_by_id(&page.id)
+                .ok()
+                .flatten()
+                .map(|view| view.text);
+            sources.push(Source {
+                id: page.id.clone(),
+                index: position + 1,
+                title: page.title.clone(),
+                url: page.url.clone(),
+                domain: page.domain.clone(),
+                snippet: page.snippet.clone(),
+                content,
+                published: None,
+                score: 1.0 / (position as f64 + 1.0),
+                adapter: "index".into(),
+                fetched: Some(true),
+            });
+        }
+        if sources.is_empty() {
+            emitter.stage(
+                "search",
+                "В библиотеке ничего не найдено",
+                Some("нет сохранённых страниц по этому запросу".to_string()),
+            );
+            let content = "В библиотеке нет сохранённых страниц по этому запросу. \
+                           Задайте вопрос в режиме «Поиск» или «Исследование» — Pulsar прочитает \
+                           страницы и сохранит их, после чего по ним можно искать без интернета."
+                .to_string();
+            let mut meta = MessageMeta {
+                mode: Some(job.mode.clone()),
+                model: Some(job.model.clone()),
+                ..Default::default()
+            };
+            meta.duration_ms = Some(started.elapsed().as_millis() as u64);
+            meta.pipeline = emitter.events;
+            return Ok(PipelineResult {
+                content,
+                meta,
+                cancelled: false,
+                error: None,
+            });
+        }
+        emitter.stage(
+            "search",
+            "Поиск по библиотеке",
+            Some(format!(
+                "{} {} из локального индекса",
+                sources.len(),
+                plural_pages(sources.len())
+            )),
+        );
+        sink.sources(&sources);
+        emitter.stage(
+            "read",
+            "Читаю сохранённые страницы",
+            Some(format!("{} из {}", sources.len(), sources.len())),
+        );
+    } else if use_web {
         let search_engine = SearchEngine::new()?;
         let (queries, planner) = if job.mode == "research" {
-            let plan = plan_queries(&engine, &job.text, job.scout_port).await;
+            let plan =
+                plan_queries(&engine, &job.text, job.scout_port, job.deepen, &job.history).await;
             (plan.queries, plan.planner)
         } else {
-            (vec![job.text.trim().to_string()], "запрос")
+            (vec![contextual_query(&job.text, &job.history)], "запрос")
         };
         planned_queries = queries.clone();
         emitter.stage(
@@ -350,16 +416,24 @@ struct Plan {
     planner: &'static str,
 }
 
-async fn plan_queries(engine: &EngineClient, query: &str, scout_port: Option<u16>) -> Plan {
-    if let Some(port) = scout_port {
-        if let Some(queries) = scout_plan(port, query).await {
-            return Plan {
-                queries,
-                planner: "Scout",
-            };
+async fn plan_queries(
+    engine: &EngineClient,
+    query: &str,
+    scout_port: Option<u16>,
+    deepen: bool,
+    history: &[ChatTurn],
+) -> Plan {
+    if !deepen {
+        if let Some(port) = scout_port {
+            if let Some(queries) = scout_plan(port, query).await {
+                return Plan {
+                    queries,
+                    planner: "Scout",
+                };
+            }
         }
     }
-    plan_with_main(engine, query).await
+    plan_with_main(engine, query, deepen, history).await
 }
 
 async fn scout_plan(port: u16, query: &str) -> Option<Vec<String>> {
@@ -410,17 +484,38 @@ fn parse_queries(raw: &str, query: &str) -> Option<Vec<String>> {
     }
 }
 
-async fn plan_with_main(engine: &EngineClient, query: &str) -> Plan {
+async fn plan_with_main(
+    engine: &EngineClient,
+    query: &str,
+    deepen: bool,
+    history: &[ChatTurn],
+) -> Plan {
     let fallback = vec![
         query.trim().to_string(),
         format!("{} обзор", query.trim()),
         format!("{} сравнение", query.trim()),
     ];
-    let prompt = format!(
+    let mut prompt = format!(
         "Ты — поисковый планировщик. Разбей исследовательский вопрос на 3 коротких поисковых запроса на русском языке. \
          Запросы должны дополнять друг друга, без воды. Верни только JSON-массив строк, например:[\"запрос 1\",\"запрос 2\",\"запрос 3\"]\n\
          Вопрос: {query}"
     );
+    if deepen {
+        if let Some(previous) = history
+            .iter()
+            .rev()
+            .find(|turn| turn.role == "assistant")
+            .map(|turn| turn.content.trim())
+            .filter(|content| !content.is_empty())
+        {
+            let excerpt: String = previous.chars().take(700).collect();
+            prompt.push_str(&format!(
+                "\nЭто продолжение исследования. Уже получен предыдущий ответ (фрагмент):\n{excerpt}\n\
+                 Сформулируй 3 новых поисковых запроса, которые углубляют тему и закрывают пробелы \
+                 предыдущего ответа. Не повторяй уже заданные вопросы."
+            ));
+        }
+    }
     let messages = vec![
         ChatTurn::system("Ты отвечаешь только JSON-массивом строк. Без пояснений."),
         ChatTurn::user(prompt),
@@ -447,6 +542,46 @@ async fn plan_with_main(engine: &EngineClient, query: &str) -> Plan {
             queries: fallback,
             planner: "эвристика",
         },
+    }
+}
+
+/// Short follow-ups such as «а сколько стоит?» lose meaning on their own.
+/// Prefix them with the previous user question so web and library searches
+/// keep the topic of the conversation.
+fn contextual_query(text: &str, history: &[ChatTurn]) -> String {
+    let trimmed = text.trim();
+    if trimmed.split_whitespace().count() > 5 {
+        return trimmed.to_string();
+    }
+    let previous = history
+        .iter()
+        .rev()
+        .find(|turn| turn.role == "user")
+        .map(|turn| turn.content.trim())
+        .filter(|content| !content.is_empty());
+    match previous {
+        Some(previous) => {
+            let prefix: String = previous.chars().take(180).collect();
+            format!("{prefix} {trimmed}")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        }
+        None => trimmed.to_string(),
+    }
+}
+
+fn plural_pages(count: usize) -> &'static str {
+    let abs = count % 100;
+    let last = abs % 10;
+    if abs > 10 && abs < 20 {
+        "страниц"
+    } else if last == 1 {
+        "страница"
+    } else if (2..=4).contains(&last) {
+        "страницы"
+    } else {
+        "страниц"
     }
 }
 

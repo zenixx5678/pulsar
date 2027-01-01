@@ -14,11 +14,13 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 anyhow.workspace = true
+futures-util.workspace = true
 pulsar-brain = { path = "../crates/pulsar-brain" }
 pulsar-core = { path = "../crates/pulsar-core" }
 pulsar-search = { path = "../crates/pulsar-search" }
 reqwest.workspace = true
 serde.workspace = true
+sha2.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"

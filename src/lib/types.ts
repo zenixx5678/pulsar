@@ -48,7 +48,7 @@ export interface MessageMeta {
   error?: string | null;
 }
 
-export type ChatMode = "answer" | "search" | "research";
+export type ChatMode = "answer" | "search" | "research" | "library";
 
 export interface ChatMessage {
   id: string;
@@ -117,6 +117,40 @@ export interface LibraryStats {
   bytes: number;
   searches: number;
   cache_hits: number;
+  last_fetched_at: number | null;
+}
+
+export interface PageView {
+  id: string;
+  url: string;
+  title: string;
+  domain: string;
+  text: string;
+  snippet: string;
+  fetched_at: number;
+}
+
+export interface ModelStatus {
+  present: boolean;
+  path: string | null;
+  size: number;
+  filename: string;
+  expected_sha256: string;
+}
+
+export interface ModelProgress {
+  phase: "download" | "verify" | "done";
+  downloaded: number;
+  total: number | null;
+}
+
+export interface UpdateInfo {
+  current: string;
+  latest: string;
+  has_update: boolean;
+  url: string;
+  notes: string;
+  published_at: string | null;
 }
 
 export interface LibraryPage {
@@ -142,6 +176,7 @@ export interface ChatRequest {
   mode: ChatMode;
   search: boolean;
   request_id: string;
+  deepen?: boolean;
 }
 
 export interface ChatOutcome {

@@ -1,12 +1,15 @@
+use std::io::Read;
+use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
+use futures_util::StreamExt;
 use pulsar_brain::{ChatJob, ChatSink, ChatTurn, EngineClient, GenParams};
 use pulsar_core::{
     model_label, ChatMessage, ChatOutcome, ChatRequest, Database, LibraryPage, LibraryStats,
-    MessageMeta, ModelInfo, PipelineEvent, Session, Settings, Source,
+    MessageMeta, ModelInfo, PageView, PipelineEvent, Session, Settings, Source,
 };
 use pulsar_search::{cache_key, SearchEngine};
 use serde::Serialize;
@@ -208,6 +211,18 @@ pub fn rename_session(
 }
 
 #[tauri::command]
+pub fn set_session_pinned(
+    state: State<'_, AppState>,
+    session_id: String,
+    pinned: bool,
+) -> Result<Session, String> {
+    let db = Database::open(&state.paths.db_path).map_err(|error| error.to_string())?;
+    db.set_session_pinned(&session_id, pinned)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Сессия не найдена".to_string())
+}
+
+#[tauri::command]
 pub fn delete_session(state: State<'_, AppState>, session_id: String) -> Result<(), String> {
     let db = Database::open(&state.paths.db_path).map_err(|error| error.to_string())?;
     db.delete_session(&session_id)
@@ -377,6 +392,7 @@ async fn run_chat(
         model,
         history,
         cancel,
+        deepen: req.deepen,
     };
     let sink = ChatEventSink {
         app: app.clone(),
@@ -505,6 +521,52 @@ pub fn export_session(state: State<'_, AppState>, session_id: String) -> Result<
 }
 
 #[tauri::command]
+pub fn export_session_file(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<String, String> {
+    let db = Database::open(&state.paths.db_path).map_err(|error| error.to_string())?;
+    let session = db
+        .get_session(&session_id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Сессия не найдена".to_string())?;
+    let markdown = db
+        .export_session(&session_id)
+        .map_err(|error| error.to_string())?;
+    let safe: String = session
+        .title
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' || c == '_' || c == ' ' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(48)
+        .collect();
+    let safe = safe.trim().trim_matches('_').to_string();
+    let stem = if safe.is_empty() {
+        "pulsar".to_string()
+    } else {
+        safe.replace(' ', "-")
+    };
+    let dir = state.paths.data_dir.join("exports");
+    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    let path = dir.join(format!("{stem}-{}.md", pulsar_core::now_ms()));
+    std::fs::write(&path, markdown).map_err(|error| error.to_string())?;
+    Ok(path.display().to_string())
+}
+
+#[tauri::command]
+pub fn read_source(state: State<'_, AppState>, url: String) -> Result<PageView, String> {
+    let db = Database::open(&state.paths.db_path).map_err(|error| error.to_string())?;
+    db.get_page_by_url(&url)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Страница не сохранена в библиотеке".to_string())
+}
+
+#[tauri::command]
 pub fn open_url(app: AppHandle, url: String) -> Result<(), String> {
     let parsed = url::Url::parse(&url).map_err(|_| "Некорректная ссылка".to_string())?;
     if parsed.scheme() != "http" && parsed.scheme() != "https" {
@@ -568,6 +630,257 @@ pub async fn benchmark(state: State<'_, AppState>) -> Result<serde_json::Value, 
         "elapsed_ms": (elapsed * 1000.0) as u64,
         "sample": result.content.chars().take(80).collect::<String>(),
     }))
+}
+
+const MODEL_FILE: &str = "qwen3-4b-instruct-2507-q4_k_m.gguf";
+const MODEL_URL: &str = "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf?download=true";
+const MODEL_SHA256: &str = "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597";
+
+#[derive(Serialize)]
+pub struct ModelStatus {
+    present: bool,
+    path: Option<String>,
+    size: u64,
+    filename: String,
+    expected_sha256: String,
+}
+
+#[tauri::command]
+pub fn model_status(state: State<'_, AppState>) -> ModelStatus {
+    let path = state.paths.models_dir.join(MODEL_FILE);
+    let metadata = std::fs::metadata(&path).ok();
+    ModelStatus {
+        present: metadata.is_some(),
+        path: metadata.as_ref().map(|_| path.display().to_string()),
+        size: metadata.map(|meta| meta.len()).unwrap_or(0),
+        filename: MODEL_FILE.to_string(),
+        expected_sha256: MODEL_SHA256.to_string(),
+    }
+}
+
+fn sha256_file(path: &Path) -> std::io::Result<String> {
+    use sha2::{Digest, Sha256};
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0u8; 1024 * 1024];
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
+#[tauri::command]
+pub async fn download_model(app: AppHandle, state: State<'_, AppState>) -> Result<String, String> {
+    let state = state.inner().clone();
+    state.model_cancel.store(false, Ordering::SeqCst);
+    let dir = state.paths.models_dir.clone();
+    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    let final_path = dir.join(MODEL_FILE);
+
+    if final_path.exists() {
+        let verify_path = final_path.clone();
+        let digest = tauri::async_runtime::spawn_blocking(move || sha256_file(&verify_path))
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())?;
+        if digest.eq_ignore_ascii_case(MODEL_SHA256) {
+            return Ok(final_path.display().to_string());
+        }
+        let _ = std::fs::remove_file(&final_path);
+    }
+
+    let part_path = dir.join(format!("{MODEL_FILE}.part"));
+    let mut downloaded = std::fs::metadata(&part_path)
+        .map(|meta| meta.len())
+        .unwrap_or(0);
+    let client = reqwest::Client::builder()
+        .user_agent(format!("Pulsar/{}", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|error| error.to_string())?;
+    let mut request = client.get(MODEL_URL);
+    if downloaded > 0 {
+        request = request.header(reqwest::header::RANGE, format!("bytes={downloaded}-"));
+    }
+    let response = request
+        .send()
+        .await
+        .map_err(|error| format!("Не удалось начать загрузку: {error}"))?;
+    let status = response.status();
+    if !status.is_success() && status != reqwest::StatusCode::PARTIAL_CONTENT {
+        return Err(format!("Сервер загрузки ответил ошибкой {status}"));
+    }
+    if downloaded > 0 && status != reqwest::StatusCode::PARTIAL_CONTENT {
+        // The server ignored the Range header; start from scratch.
+        downloaded = 0;
+    }
+    let total = response.content_length().map(|length| length + downloaded);
+    let mut file = if downloaded > 0 {
+        tokio::fs::OpenOptions::new()
+            .append(true)
+            .open(&part_path)
+            .await
+            .map_err(|error| error.to_string())?
+    } else {
+        tokio::fs::File::create(&part_path)
+            .await
+            .map_err(|error| error.to_string())?
+    };
+
+    let emit_progress = |phase: &str, downloaded: u64, total: Option<u64>| {
+        let _ = app.emit(
+            "model://progress",
+            serde_json::json!({
+                "phase": phase,
+                "downloaded": downloaded,
+                "total": total,
+            }),
+        );
+    };
+    emit_progress("download", downloaded, total);
+    let mut stream = response.bytes_stream();
+    let mut last_emit = Instant::now();
+    while let Some(chunk) = stream.next().await {
+        if state.model_cancel.load(Ordering::SeqCst) {
+            return Err("Загрузка остановлена".to_string());
+        }
+        let chunk = chunk.map_err(|error| format!("Обрыв загрузки: {error}"))?;
+        tokio::io::AsyncWriteExt::write_all(&mut file, &chunk)
+            .await
+            .map_err(|error| error.to_string())?;
+        downloaded += chunk.len() as u64;
+        if last_emit.elapsed() >= Duration::from_millis(250) || total == Some(downloaded) {
+            last_emit = Instant::now();
+            emit_progress("download", downloaded, total);
+        }
+    }
+    tokio::io::AsyncWriteExt::flush(&mut file)
+        .await
+        .map_err(|error| error.to_string())?;
+    drop(file);
+
+    emit_progress("verify", downloaded, total);
+    let verify_path = part_path.clone();
+    let digest = tauri::async_runtime::spawn_blocking(move || sha256_file(&verify_path))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())?;
+    if !digest.eq_ignore_ascii_case(MODEL_SHA256) {
+        let _ = std::fs::remove_file(&part_path);
+        return Err(format!(
+            "Контрольная сумма не совпала (получено {digest}). Файл удалён, попробуйте скачать заново."
+        ));
+    }
+    std::fs::rename(&part_path, &final_path).map_err(|error| error.to_string())?;
+
+    if let Ok(mut settings) = state.settings.write() {
+        if settings.model_path.is_none() {
+            settings.model_path = Some(final_path.display().to_string());
+        }
+        let _ = pulsar_core::save_settings(&state.paths, &settings);
+    }
+    emit_progress("done", downloaded, total.or(Some(downloaded)));
+    Ok(final_path.display().to_string())
+}
+
+#[tauri::command]
+pub fn cancel_model_download(state: State<'_, AppState>) -> Result<(), String> {
+    state.model_cancel.store(true, Ordering::SeqCst);
+    Ok(())
+}
+
+#[derive(Serialize)]
+pub struct UpdateInfo {
+    current: String,
+    latest: String,
+    has_update: bool,
+    url: String,
+    notes: String,
+    published_at: Option<String>,
+}
+
+fn version_parts(version: &str) -> Vec<u64> {
+    version
+        .trim()
+        .trim_start_matches(['v', 'V'])
+        .split('.')
+        .map(|part| {
+            part.chars()
+                .take_while(|c| c.is_ascii_digit())
+                .collect::<String>()
+                .parse::<u64>()
+                .unwrap_or(0)
+        })
+        .collect()
+}
+
+fn version_newer(latest: &str, current: &str) -> bool {
+    let latest = version_parts(latest);
+    let current = version_parts(current);
+    for index in 0..latest.len().max(current.len()) {
+        let left = latest.get(index).copied().unwrap_or(0);
+        let right = current.get(index).copied().unwrap_or(0);
+        if left != right {
+            return left > right;
+        }
+    }
+    false
+}
+
+#[tauri::command]
+pub async fn check_update() -> Result<UpdateInfo, String> {
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let client = reqwest::Client::builder()
+        .user_agent(format!("Pulsar/{current}"))
+        .timeout(Duration::from_secs(12))
+        .build()
+        .map_err(|error| error.to_string())?;
+    let response = client
+        .get("https://api.github.com/repos/zenixx5678/pulsar/releases/latest")
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|error| format!("Не удалось связаться с GitHub: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("GitHub ответил ошибкой {}", response.status()));
+    }
+    let value: serde_json::Value = response.json().await.map_err(|error| error.to_string())?;
+    let latest = value
+        .get("tag_name")
+        .and_then(|tag| tag.as_str())
+        .unwrap_or("")
+        .trim_start_matches(['v', 'V'])
+        .to_string();
+    if latest.is_empty() {
+        return Err("В ответе GitHub нет номера версии".to_string());
+    }
+    let url = value
+        .get("html_url")
+        .and_then(|link| link.as_str())
+        .unwrap_or("https://github.com/zenixx5678/pulsar/releases")
+        .to_string();
+    let notes = value
+        .get("body")
+        .and_then(|body| body.as_str())
+        .unwrap_or("")
+        .chars()
+        .take(1200)
+        .collect::<String>();
+    let published_at = value
+        .get("published_at")
+        .and_then(|date| date.as_str())
+        .map(str::to_string);
+    Ok(UpdateInfo {
+        has_update: version_newer(&latest, &current),
+        latest,
+        current,
+        url,
+        notes,
+        published_at,
+    })
 }
 
 fn webview2_version() -> Option<String> {

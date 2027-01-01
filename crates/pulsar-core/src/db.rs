@@ -3,7 +3,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use std::path::Path;
 
 use crate::now_ms;
-use crate::types::{ChatMessage, LibraryPage, LibraryStats, MessageMeta, Session};
+use crate::types::{ChatMessage, LibraryPage, LibraryStats, MessageMeta, PageView, Session};
 
 pub struct Database {
     conn: Connection,
@@ -105,7 +105,7 @@ impl Database {
             "SELECT s.id, s.title, s.created_at, s.updated_at, s.mode, s.pinned,
                     (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id)
              FROM sessions s
-             ORDER BY s.updated_at DESC",
+             ORDER BY s.pinned DESC, s.updated_at DESC",
         )?;
         let rows = stmt.query_map([], |row| {
             Ok(Session {
@@ -172,6 +172,14 @@ impl Database {
         self.get_session(id)
     }
 
+    pub fn set_session_pinned(&self, id: &str, pinned: bool) -> Result<Option<Session>> {
+        self.conn.execute(
+            "UPDATE sessions SET pinned = ?1 WHERE id = ?2",
+            params![pinned as i64, id],
+        )?;
+        self.get_session(id)
+    }
+
     pub fn touch_session(&self, id: &str, title: Option<&str>, mode: &str) -> Result<()> {
         let now = now_ms();
         match title {
@@ -200,7 +208,7 @@ impl Database {
                     (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id)
              FROM sessions s
              WHERE s.title LIKE ?1
-             ORDER BY s.updated_at DESC
+             ORDER BY s.pinned DESC, s.updated_at DESC
              LIMIT 50",
         )?;
         let rows = stmt.query_map(params![pattern], |row| {
@@ -289,7 +297,24 @@ impl Database {
         for message in messages {
             match message.role.as_str() {
                 "user" => out.push_str(&format!("**Вы:** {}\n\n", message.content)),
-                "assistant" => out.push_str(&format!("**Pulsar:** {}\n\n", message.content)),
+                "assistant" => {
+                    out.push_str(&format!("**Pulsar:** {}\n\n", message.content));
+                    let sources = message
+                        .meta
+                        .as_ref()
+                        .map(|meta| meta.sources.as_slice())
+                        .unwrap_or(&[]);
+                    if !sources.is_empty() {
+                        out.push_str("Источники:\n");
+                        for source in sources {
+                            out.push_str(&format!(
+                                "{}. [{}]({}) — {}\n",
+                                source.index, source.title, source.url, source.domain
+                            ));
+                        }
+                        out.push('\n');
+                    }
+                }
                 _ => {}
             }
         }
@@ -354,6 +379,32 @@ impl Database {
         }
         tx.commit()?;
         Ok(())
+    }
+
+    pub fn get_page_by_url(&self, url: &str) -> Result<Option<PageView>> {
+        let page = self
+            .conn
+            .query_row(
+                "SELECT id, url, title, domain, text, snippet, fetched_at
+                 FROM pages WHERE url = ?1",
+                params![url],
+                map_page,
+            )
+            .optional()?;
+        Ok(page)
+    }
+
+    pub fn get_page_by_id(&self, id: &str) -> Result<Option<PageView>> {
+        let page = self
+            .conn
+            .query_row(
+                "SELECT id, url, title, domain, text, snippet, fetched_at
+                 FROM pages WHERE id = ?1",
+                params![id],
+                map_page,
+            )
+            .optional()?;
+        Ok(page)
     }
 
     pub fn library_search(&self, query: &str, limit: usize) -> Result<Vec<LibraryPage>> {
@@ -455,12 +506,16 @@ impl Database {
             )
             .optional()?
             .unwrap_or(0);
+        let last_fetched_at: Option<i64> =
+            self.conn
+                .query_row("SELECT MAX(fetched_at) FROM pages", [], |row| row.get(0))?;
         Ok(LibraryStats {
             pages,
             chunks,
             bytes,
             searches,
             cache_hits,
+            last_fetched_at,
         })
     }
 
@@ -516,6 +571,18 @@ impl Database {
         self.conn.execute("DELETE FROM search_cache", [])?;
         Ok(())
     }
+}
+
+fn map_page(row: &rusqlite::Row<'_>) -> rusqlite::Result<PageView> {
+    Ok(PageView {
+        id: row.get(0)?,
+        url: row.get(1)?,
+        title: row.get(2)?,
+        domain: row.get(3)?,
+        text: row.get(4)?,
+        snippet: row.get(5)?,
+        fetched_at: row.get(6)?,
+    })
 }
 
 fn map_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChatMessage> {
@@ -594,4 +661,103 @@ fn split_chars(text: &str, max_chars: usize) -> Vec<String> {
         out.push(current);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::Source;
+
+    fn temp_db(name: &str) -> (Database, std::path::PathBuf) {
+        let path =
+            std::env::temp_dir().join(format!("pulsar-test-{}-{}.db", name, uuid::Uuid::new_v4()));
+        (Database::open(&path).expect("open db"), path)
+    }
+
+    #[test]
+    fn pinned_sessions_come_first_and_survive_search() {
+        let (db, path) = temp_db("pin");
+        let first = db.create_session("Первый вопрос", "search").unwrap();
+        let second = db.create_session("Второй вопрос", "answer").unwrap();
+
+        let pinned = db.set_session_pinned(&first.id, true).unwrap().unwrap();
+        assert!(pinned.pinned);
+
+        let listed = db.list_sessions().unwrap();
+        assert_eq!(listed[0].id, first.id);
+        assert_eq!(listed[1].id, second.id);
+
+        let found = db.search_sessions("вопрос").unwrap();
+        assert_eq!(found[0].id, first.id);
+
+        db.set_session_pinned(&first.id, false).unwrap();
+        assert!(!db.get_session(&first.id).unwrap().unwrap().pinned);
+
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn page_view_is_available_by_url_and_id() {
+        let (db, path) = temp_db("page");
+        let record = PageRecord {
+            id: "page-1".into(),
+            url: "https://example.com/article".into(),
+            title: "Статья".into(),
+            domain: "example.com".into(),
+            text: "Первый абзац.\nВторой абзац про пульсары.".into(),
+            snippet: "Второй абзац".into(),
+            chunks: chunk_text("Первый абзац.\nВторой абзац про пульсары.", 1200),
+        };
+        db.upsert_page(&record).unwrap();
+
+        let by_url = db.get_page_by_url(&record.url).unwrap().unwrap();
+        assert_eq!(by_url.title, "Статья");
+        assert!(by_url.text.contains("пульсары"));
+        assert_eq!(
+            db.get_page_by_id("page-1").unwrap().unwrap().url,
+            record.url
+        );
+        assert!(db
+            .get_page_by_url("https://missing.example")
+            .unwrap()
+            .is_none());
+
+        let stats = db.library_stats().unwrap();
+        assert_eq!(stats.pages, 1);
+        assert!(stats.last_fetched_at.is_some());
+
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn export_lists_sources_for_assistant_message() {
+        let (db, path) = temp_db("export");
+        let session = db.create_session("Тема", "search").unwrap();
+        db.add_message(&session.id, "user", "Вопрос?", None)
+            .unwrap();
+        let meta = MessageMeta {
+            sources: vec![Source {
+                id: "s1".into(),
+                index: 1,
+                title: "Заголовок".into(),
+                url: "https://example.com/a".into(),
+                domain: "example.com".into(),
+                snippet: String::new(),
+                content: None,
+                published: None,
+                score: 1.0,
+                adapter: "index".into(),
+                fetched: None,
+            }],
+            ..Default::default()
+        };
+        db.add_message(&session.id, "assistant", "Ответ [1].", Some(&meta))
+            .unwrap();
+
+        let exported = db.export_session(&session.id).unwrap();
+        assert!(exported.contains("**Pulsar:** Ответ [1]."));
+        assert!(exported.contains("1. [Заголовок](https://example.com/a) — example.com"));
+
+        let _ = std::fs::remove_file(path);
+    }
 }

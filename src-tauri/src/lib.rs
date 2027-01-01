@@ -58,6 +58,7 @@ pub fn run() {
             commands::get_messages,
             commands::create_session,
             commands::rename_session,
+            commands::set_session_pinned,
             commands::delete_session,
             commands::search_sessions,
             commands::send_chat,
@@ -67,9 +68,15 @@ pub fn run() {
             commands::library_stats,
             commands::clear_data,
             commands::export_session,
+            commands::export_session_file,
+            commands::read_source,
             commands::open_url,
             commands::reveal_data,
             commands::benchmark,
+            commands::model_status,
+            commands::download_model,
+            commands::cancel_model_download,
+            commands::check_update,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Pulsar")

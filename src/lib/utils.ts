@@ -31,7 +31,12 @@ function dayStart(ts: number): number {
 export function groupSessions(sessions: Session[]): { label: string; items: Session[] }[] {
   const today = dayStart(Date.now());
   const groups = new Map<string, Session[]>();
+  const pinned: Session[] = [];
   for (const s of sessions) {
+    if (s.pinned) {
+      pinned.push(s);
+      continue;
+    }
     const d = dayStart(s.updated_at);
     const label =
       d === today ? "Сегодня" : d === today - 86_400_000 ? "Вчера" : d > today - 7 * 86_400_000 ? "На этой неделе" : "Ранее";
@@ -39,9 +44,12 @@ export function groupSessions(sessions: Session[]): { label: string; items: Sess
     list.push(s);
     groups.set(label, list);
   }
-  return ["Сегодня", "Вчера", "На этой неделе", "Ранее"]
-    .filter((label) => groups.has(label))
-    .map((label) => ({ label, items: groups.get(label)! }));
+  const result: { label: string; items: Session[] }[] = [];
+  if (pinned.length > 0) result.push({ label: "Закреплённые", items: pinned });
+  for (const label of ["Сегодня", "Вчера", "На этой неделе", "Ранее"]) {
+    if (groups.has(label)) result.push({ label, items: groups.get(label)! });
+  }
+  return result;
 }
 
 export function pluralRu(n: number, one: string, few: string, many: string): string {

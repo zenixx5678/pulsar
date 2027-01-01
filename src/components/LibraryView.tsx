@@ -40,8 +40,10 @@ export function LibraryView() {
           <span className="stat-value">{formatBytes(stats?.bytes ?? 0)}</span>
         </div>
         <div className="stat">
-          <span className="stat-label">Запросов в кэше</span>
-          <span className="stat-value">{stats?.searches ?? 0}</span>
+          <span className="stat-label">Последнее пополнение</span>
+          <span className="stat-value stat-value-text">
+            {stats?.last_fetched_at ? relativeTime(stats.last_fetched_at) : "—"}
+          </span>
         </div>
       </div>
 

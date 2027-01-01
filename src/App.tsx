@@ -6,6 +6,7 @@ import { ChatView } from "./components/ChatView";
 import { LibraryView } from "./components/LibraryView";
 import { SourcesPanel } from "./components/SourcesPanel";
 import { SettingsDialog } from "./components/SettingsDialog";
+import { ModelWizard } from "./components/ModelWizard";
 import { Toast } from "./components/Toast";
 import { Logo } from "./components/Logo";
 
@@ -16,6 +17,8 @@ export default function App() {
   const settingsOpen = useStore((s) => s.settingsOpen);
   const boot = useStore((s) => s.boot);
   const newSession = useStore((s) => s.newSession);
+  const generating = useStore((s) => s.generating);
+  const cancel = useStore((s) => s.cancel);
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
   const setSourcesOpen = useStore((s) => s.setSourcesOpen);
   const setMobileSidebar = useStore((s) => s.setMobileSidebar);
@@ -36,15 +39,34 @@ export default function App() {
       } else if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
         window.dispatchEvent(new Event("pulsar:focus-composer"));
+      } else if (mod && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        window.dispatchEvent(new Event("pulsar:focus-search"));
+      } else if (mod && e.key.toLowerCase() === "b") {
+        if (view === "chat") {
+          e.preventDefault();
+          setSourcesOpen(!sourcesOpen);
+        }
       } else if (e.key === "Escape") {
-        if (settingsOpen) setSettingsOpen(false);
+        if (generating) cancel();
+        else if (settingsOpen) setSettingsOpen(false);
         else if (sourcesOpen) setSourcesOpen(false);
         else setMobileSidebar(false);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [newSession, setSettingsOpen, setSourcesOpen, setMobileSidebar, settingsOpen, sourcesOpen]);
+  }, [
+    newSession,
+    setSettingsOpen,
+    setSourcesOpen,
+    setMobileSidebar,
+    settingsOpen,
+    sourcesOpen,
+    generating,
+    cancel,
+    view,
+  ]);
 
   if (!booted) {
     return (
@@ -78,6 +100,7 @@ export default function App() {
         )}
       </div>
       <SettingsDialog />
+      <ModelWizard />
       <Toast />
     </div>
   );

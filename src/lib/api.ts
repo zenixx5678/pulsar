@@ -6,10 +6,14 @@ import type {
   LibraryPage,
   LibraryStats,
   ModelInfo,
+  ModelProgress,
+  ModelStatus,
+  PageView,
   SearchResponse,
   Session,
   Settings,
   StreamHandlers,
+  UpdateInfo,
 } from "./types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -58,6 +62,8 @@ export const api = {
   renameSession: (sessionId: string, title: string) =>
     call<Session>("rename_session", { sessionId, title }),
   deleteSession: (sessionId: string) => call<void>("delete_session", { sessionId }),
+  setSessionPinned: (sessionId: string, pinned: boolean) =>
+    call<Session>("set_session_pinned", { sessionId, pinned }),
   searchSessions: (query: string) => call<Session[]>("search_sessions", { query }),
   sendChat: (req: ChatRequest) => call<{ accepted: boolean }>("send_chat", { req }),
   cancelChat: (requestId: string) => call<void>("cancel_chat", { requestId }),
@@ -68,8 +74,15 @@ export const api = {
   libraryStats: () => call<LibraryStats>("library_stats"),
   clearData: (what: "cache" | "history" | "index") => call<void>("clear_data", { what }),
   exportSession: (sessionId: string) => call<string>("export_session", { sessionId }),
+  exportSessionFile: (sessionId: string) =>
+    call<string>("export_session_file", { sessionId }),
+  readSource: (url: string) => call<PageView>("read_source", { url }),
   openUrl: (url: string) => call<void>("open_url", { url }),
   revealData: () => call<void>("reveal_data"),
+  modelStatus: () => call<ModelStatus>("model_status"),
+  downloadModel: () => call<string>("download_model"),
+  cancelModelDownload: () => call<void>("cancel_model_download"),
+  checkUpdate: () => call<UpdateInfo>("check_update"),
   benchmark: () =>
     call<{
       tokens_per_second: number;
@@ -120,6 +133,17 @@ export async function subscribeEngine(handler: (status: EngineStatus) => void): 
   return listen("engine://status", (e) => handler(e.payload as EngineStatus));
 }
 
+export async function subscribeModelProgress(
+  handler: (progress: ModelProgress) => void,
+): Promise<() => void> {
+  if (!isTauri) {
+    const mock = await import("./mock");
+    return mock.subscribeMockModelProgress(handler);
+  }
+  const { listen } = await runtime();
+  return listen("model://progress", (e) => handler(e.payload as ModelProgress));
+}
+
 export function domainOf(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
@@ -146,7 +170,11 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(ms / 60_000)} мин ${Math.round((ms % 60_000) / 1000)} с`;
 }
 
-export const SUGGESTIONS: { title: string; hint: string; mode: "search" | "research" | "answer" }[] = [
+export const SUGGESTIONS: {
+  title: string;
+  hint: string;
+  mode: "search" | "research" | "answer" | "library";
+}[] = [
   {
     title: "Vulkan или CUDA для 4B-модели на 4 ГБ",
     hint: "сравнить и дать цифры",

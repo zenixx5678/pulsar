@@ -1,7 +1,7 @@
-import { Download, Menu, PanelRight } from "lucide-react";
+import { Copy, Menu, PanelRight, Save } from "lucide-react";
 import { api } from "../lib/api";
 import { useStore } from "../lib/store";
-import { pluralRu, relativeTime } from "../lib/utils";
+import { pluralRu, relativeTime, shortPath } from "../lib/utils";
 import { useActiveMessages } from "../lib/useMessages";
 import { Composer } from "./Composer";
 import { EmptyState } from "./EmptyState";
@@ -28,6 +28,16 @@ export function ChatView() {
       const text = await api.exportSession(activeId);
       await navigator.clipboard.writeText(text);
       showToast("Диалог скопирован в Markdown", "success");
+    } catch (e) {
+      showToast(String(e), "error");
+    }
+  };
+
+  const saveSessionFile = async () => {
+    if (!activeId) return;
+    try {
+      const path = await api.exportSessionFile(activeId);
+      showToast(`Сохранено: ${shortPath(path, 56)}`, "success");
     } catch (e) {
       showToast(String(e), "error");
     }
@@ -70,9 +80,24 @@ export function ChatView() {
               </button>
             )}
             {!generating && activeId && (
-              <button className="icon-btn" onClick={exportSession} title="Скопировать диалог в Markdown">
-                <Download size={15} />
-              </button>
+              <>
+                <button
+                  className="icon-btn"
+                  onClick={saveSessionFile}
+                  title="Сохранить диалог в Markdown-файл"
+                  aria-label="Сохранить диалог в файл"
+                >
+                  <Save size={15} />
+                </button>
+                <button
+                  className="icon-btn"
+                  onClick={exportSession}
+                  title="Скопировать диалог в Markdown"
+                  aria-label="Скопировать диалог"
+                >
+                  <Copy size={15} />
+                </button>
+              </>
             )}
           </div>
         </header>

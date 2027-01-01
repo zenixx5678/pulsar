@@ -20,7 +20,7 @@ import {
   THEMES,
 } from "../lib/appearance";
 import { useStore } from "../lib/store";
-import type { ModelInfo, Settings } from "../lib/types";
+import type { ModelInfo, Settings, UpdateInfo } from "../lib/types";
 import { pluralRu, shortPath } from "../lib/utils";
 
 function Toggle({
@@ -69,6 +69,9 @@ export function SettingsDialog() {
   const [copied, setCopied] = useState(false);
   const [bench, setBench] = useState<Awaited<ReturnType<typeof api.benchmark>> | null>(null);
   const [benchBusy, setBenchBusy] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [updateBusy, setUpdateBusy] = useState(false);
 
   useEffect(() => {
     if (!open || !settings) return;
@@ -117,6 +120,19 @@ export function SettingsDialog() {
       showToast(String(error), "error");
     } finally {
       setBenchBusy(false);
+    }
+  };
+
+  const checkUpdates = async () => {
+    setUpdateBusy(true);
+    setUpdateError(null);
+    try {
+      setUpdateInfo(await api.checkUpdate());
+    } catch (error) {
+      setUpdateInfo(null);
+      setUpdateError(String(error));
+    } finally {
+      setUpdateBusy(false);
     }
   };
 
@@ -195,26 +211,7 @@ export function SettingsDialog() {
               </span>
             </div>
 
-            <div className="bench-row">
-              <button
-                className="btn"
-                onClick={runBench}
-                disabled={benchBusy || engine?.state !== "ready"}
-              >
-                <Gauge size={14} /> {benchBusy ? "Измеряю…" : "Проверить скорость"}
-              </button>
-              {bench && (
-                <span className="bench-result">
-                  промпт {Math.round(bench.prompt_per_second)} ток/с · генерация{" "}
-                  {bench.tokens_per_second.toFixed(1)} ток/с
-                  {bench.time_to_first_token_ms
-                    ? ` · первый токен ${formatDuration(bench.time_to_first_token_ms)}`
-                    : ""}
-                </span>
-              )}
-            </div>
-
-            <div className="field-grid">
+            <div className="field-grid engine-basic">
               <label className="field">
                 <span className="field-label">Модель</span>
                 <select
@@ -230,8 +227,32 @@ export function SettingsDialog() {
                 </select>
                 {activeModel && <span className="field-hint">{shortPath(activeModel.path, 56)}</span>}
               </label>
+            </div>
 
-              <label className="field">
+            <details className="advanced-block">
+              <summary>Для продвинутых и диагностика</summary>
+              <div className="advanced-body">
+                <div className="bench-row">
+                  <button
+                    className="btn"
+                    onClick={runBench}
+                    disabled={benchBusy || engine?.state !== "ready"}
+                  >
+                    <Gauge size={14} /> {benchBusy ? "Измеряю…" : "Проверить скорость"}
+                  </button>
+                  {bench && (
+                    <span className="bench-result">
+                      промпт {Math.round(bench.prompt_per_second)} ток/с · генерация{" "}
+                      {bench.tokens_per_second.toFixed(1)} ток/с
+                      {bench.time_to_first_token_ms
+                        ? ` · первый токен ${formatDuration(bench.time_to_first_token_ms)}`
+                        : ""}
+                    </span>
+                  )}
+                </div>
+
+                <div className="field-grid">
+                  <label className="field">
                 <span className="field-label">Контекст</span>
                 <select value={form.ctx_size} onChange={(e) => patch("ctx_size", Number(e.target.value))}>
                   <option value={4096}>4 096 токенов</option>
@@ -303,7 +324,9 @@ export function SettingsDialog() {
                   hint="экономит память"
                 />
               </div>
-            </div>
+                </div>
+              </div>
+            </details>
           </section>
 
           <section className="settings-section">
@@ -482,6 +505,28 @@ export function SettingsDialog() {
 
           <section className="settings-section">
             <div className="section-head">
+              <h3>Горячие клавиши</h3>
+            </div>
+            <div className="hotkey-grid">
+              {[
+                ["Ctrl N", "Новый запрос"],
+                ["Ctrl K", "Фокус на поле ввода"],
+                ["Ctrl P", "Поиск по истории"],
+                ["Ctrl B", "Панель источников"],
+                ["F2", "Переименовать сессию"],
+                ["Esc", "Остановить ответ или закрыть панель"],
+                ["Ctrl ,", "Настройки"],
+              ].map(([keys, label]) => (
+                <div className="hotkey-row" key={keys}>
+                  <kbd>{keys}</kbd>
+                  <span>{label}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="settings-section">
+            <div className="section-head">
               <h3>Данные</h3>
             </div>
             <div className="path-list">
@@ -535,8 +580,33 @@ export function SettingsDialog() {
                 <Trash2 size={14} /> Удалить историю
               </button>
             </div>
+            <div className="update-row">
+              <button className="btn" onClick={checkUpdates} disabled={updateBusy}>
+                <RefreshCw size={14} /> {updateBusy ? "Проверяю…" : "Проверить обновления"}
+              </button>
+              {updateInfo && (
+                <span className="update-note">
+                  {updateInfo.has_update ? (
+                    <>
+                      Доступна версия {updateInfo.latest} (у вас {updateInfo.current}).{" "}
+                      <button
+                        className="text-action inline"
+                        onClick={() =>
+                          api.openUrl(updateInfo.url).catch((e) => showToast(String(e), "error"))
+                        }
+                      >
+                        Открыть релиз
+                      </button>
+                    </>
+                  ) : (
+                    `Установлена последняя версия (${updateInfo.current}).`
+                  )}
+                </span>
+              )}
+              {updateError && <span className="update-note is-error">{updateError}</span>}
+            </div>
             <div className="about-line">
-              <span>Pulsar {appInfo?.version ?? "0.2.1"}</span>
+              <span>Pulsar {appInfo?.version ?? "0.3.0"}</span>
               <span>{appInfo?.os}</span>
               <span>WebView2 {appInfo?.webview2 ?? "—"}</span>
             </div>

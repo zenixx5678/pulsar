@@ -27,18 +27,35 @@ export function MessageStream() {
     setPinned(el.scrollHeight - el.scrollTop - el.clientHeight < 80);
   };
 
+  let lastAssistantIndex = -1;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].role === "assistant") {
+      lastAssistantIndex = i;
+      break;
+    }
+  }
+
   return (
     <div className="stream-wrap">
       <div className="stream" ref={ref} onScroll={onScroll}>
         <div className="stream-inner">
-          {messages.map((m) => {
+          {messages.map((m, idx) => {
             const streaming = generating?.messageId === m.id;
             let retry: (() => void) | undefined;
+            let deeper: (() => void) | undefined;
             if (m.role === "assistant") {
-              const idx = messages.indexOf(m);
               const user = [...messages.slice(0, idx)].reverse().find((x) => x.role === "user");
               if (user && !streaming) {
                 retry = () => send(user.content, m.meta?.mode ?? "search");
+                if (
+                  idx === lastAssistantIndex &&
+                  !generating &&
+                  m.content &&
+                  !m.meta?.error
+                ) {
+                  deeper = () =>
+                    send(`Копни глубже: ${user.content}`, "research", { deepen: true });
+                }
               }
             }
             return (
@@ -47,6 +64,7 @@ export function MessageStream() {
                 message={m}
                 streaming={streaming}
                 onRetry={retry}
+                onDeeper={deeper}
               />
             );
           })}

@@ -13,6 +13,7 @@ pub struct AppState {
     pub engine: Arc<EngineManager>,
     pub scout: Arc<ScoutManager>,
     pub cancels: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
+    pub model_cancel: Arc<AtomicBool>,
 }
 
 impl AppState {
@@ -23,6 +24,7 @@ impl AppState {
             engine: Arc::new(EngineManager::new()),
             scout: Arc::new(ScoutManager::new()),
             cancels: Arc::new(Mutex::new(HashMap::new())),
+            model_cancel: Arc::new(AtomicBool::new(false)),
         }
     }
 }

@@ -1,6 +1,12 @@
 import { startTransition } from "react";
 import { create } from "zustand";
-import { api, isTauri, subscribeChat, subscribeEngine } from "./api";
+import {
+  api,
+  isTauri,
+  subscribeChat,
+  subscribeEngine,
+  subscribeModelProgress,
+} from "./api";
 import { applyAppearance } from "./appearance";
 import type {
   AppInfo,
@@ -10,6 +16,8 @@ import type {
   EngineStatus,
   LibraryPage,
   LibraryStats,
+  ModelProgress,
+  ModelStatus,
   PipelineEvent,
   Session,
   Settings,
@@ -52,6 +60,11 @@ interface State {
   library: LibraryPage[];
   libraryStats: LibraryStats | null;
   libraryQuery: string;
+  modelStatus: ModelStatus | null;
+  modelProgress: ModelProgress | null;
+  modelBusy: boolean;
+  modelError: string | null;
+  modelWizardDismissed: boolean;
 
   boot: () => Promise<void>;
   refreshSessions: () => Promise<void>;
@@ -63,8 +76,13 @@ interface State {
   openSession: (id: string) => Promise<void>;
   renameSession: (id: string, title: string) => Promise<void>;
   deleteSession: (id: string) => Promise<void>;
-  send: (text: string, mode: ChatMode) => Promise<void>;
+  pinSession: (id: string, pinned: boolean) => Promise<void>;
+  send: (text: string, mode: ChatMode, opts?: { deepen?: boolean }) => Promise<void>;
   cancel: () => Promise<void>;
+  checkModel: () => Promise<void>;
+  downloadModel: () => Promise<void>;
+  cancelModelDownload: () => Promise<void>;
+  dismissModelWizard: () => void;
   setSourcesOpen: (open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
   setView: (view: View) => void;
@@ -79,6 +97,7 @@ interface State {
 let tokenBuffer = "";
 let tokenTimer: number | null = null;
 let unsubscribeChat: (() => void) | null = null;
+let unsubscribeModel: (() => void) | null = null;
 let toastTimer: number | null = null;
 
 function updateMessage(
@@ -116,18 +135,34 @@ export const useStore = create<State>((set, get) => ({
   library: [],
   libraryStats: null,
   libraryQuery: "",
+  modelStatus: null,
+  modelProgress: null,
+  modelBusy: false,
+  modelError: null,
+  modelWizardDismissed: false,
 
   boot: async () => {
     set({ loading: true });
     try {
-      const [appInfo, settings, engine, sessions, libraryStats] = await Promise.all([
-        api.appInfo(),
-        api.getSettings(),
-        api.engineStatus(),
-        api.listSessions(),
-        api.libraryStats().catch(() => null),
-      ]);
-      set({ appInfo, settings, engine, sessions, libraryStats, booted: true, loading: false });
+      const [appInfo, settings, engine, sessions, libraryStats, modelStatus] =
+        await Promise.all([
+          api.appInfo(),
+          api.getSettings(),
+          api.engineStatus(),
+          api.listSessions(),
+          api.libraryStats().catch(() => null),
+          api.modelStatus().catch(() => null),
+        ]);
+      set({
+        appInfo,
+        settings,
+        engine,
+        sessions,
+        libraryStats,
+        modelStatus,
+        booted: true,
+        loading: false,
+      });
       applyAppearance(settings);
 
       if (isTauri) {
@@ -245,7 +280,60 @@ export const useStore = create<State>((set, get) => ({
     }
   },
 
-  send: async (text, mode) => {
+  pinSession: async (id, pinned) => {
+    try {
+      const updated = await api.setSessionPinned(id, pinned);
+      set((st) => ({
+        sessions: st.sessions.map((s) => (s.id === id ? updated : s)),
+      }));
+    } catch (e) {
+      get().showToast(String(e), "error");
+    }
+  },
+
+  checkModel: async () => {
+    try {
+      set({ modelStatus: await api.modelStatus() });
+    } catch {
+      /* non-fatal */
+    }
+  },
+
+  downloadModel: async () => {
+    if (get().modelBusy) return;
+    set({
+      modelBusy: true,
+      modelError: null,
+      modelProgress: { phase: "download", downloaded: 0, total: null },
+    });
+    try {
+      unsubscribeModel?.();
+      unsubscribeModel = await subscribeModelProgress((progress) => set({ modelProgress: progress }));
+      await api.downloadModel();
+      unsubscribeModel?.();
+      unsubscribeModel = null;
+      set({ modelBusy: false, modelProgress: null });
+      await get().checkModel();
+      await get().restartEngine();
+      get().showToast("Модель загружена и проверена", "success");
+    } catch (e) {
+      unsubscribeModel?.();
+      unsubscribeModel = null;
+      set({ modelBusy: false, modelProgress: null, modelError: String(e) });
+    }
+  },
+
+  cancelModelDownload: async () => {
+    try {
+      await api.cancelModelDownload();
+    } catch {
+      /* ignore */
+    }
+  },
+
+  dismissModelWizard: () => set({ modelWizardDismissed: true }),
+
+  send: async (text, mode, opts) => {
     const trimmed = text.trim();
     if (!trimmed || get().generating) return;
 
@@ -387,16 +475,18 @@ export const useStore = create<State>((set, get) => ({
           session_id: sessionId,
           text: trimmed,
           mode,
-          search: mode !== "answer",
+          search: mode !== "answer" && mode !== "library",
           request_id: requestId,
+          deepen: opts?.deepen ?? false,
         });
       } else {
         await api.sendChat({
           session_id: sessionId,
           text: trimmed,
           mode,
-          search: mode !== "answer",
+          search: mode !== "answer" && mode !== "library",
           request_id: requestId,
+          deepen: opts?.deepen ?? false,
         });
         unsubscribeChat = await subscribeChat(requestId, handlers);
       }

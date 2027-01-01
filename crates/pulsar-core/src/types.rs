@@ -109,6 +109,18 @@ pub struct LibraryStats {
     pub bytes: i64,
     pub searches: i64,
     pub cache_hits: i64,
+    pub last_fetched_at: Option<i64>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct PageView {
+    pub id: String,
+    pub url: String,
+    pub title: String,
+    pub domain: String,
+    pub text: String,
+    pub snippet: String,
+    pub fetched_at: i64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -129,6 +141,8 @@ pub struct ChatRequest {
     pub mode: String,
     pub search: bool,
     pub request_id: String,
+    #[serde(default)]
+    pub deepen: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

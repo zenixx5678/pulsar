@@ -1,6 +1,7 @@
 import { ArrowUpRight } from "lucide-react";
 import { SUGGESTIONS } from "../lib/api";
 import { useStore } from "../lib/store";
+import type { ChatMode } from "../lib/types";
 import { pluralRu } from "../lib/utils";
 import { Composer } from "./Composer";
 import { PulseLine } from "./Logo";
@@ -12,7 +13,7 @@ export function EmptyState() {
   const libraryStats = useStore((s) => s.libraryStats);
   const showToast = useStore((s) => s.showToast);
 
-  const runSuggestion = (title: string, mode: "search" | "research" | "answer") => {
+  const runSuggestion = (title: string, mode: ChatMode) => {
     if (engine?.state !== "ready") {
       showToast("Движок ещё загружается. Попробуйте через несколько секунд.", "info");
       return;

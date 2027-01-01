@@ -5,6 +5,7 @@ import type {
   LibraryPage,
   LibraryStats,
   ModelInfo,
+  ModelProgress,
   SearchResponse,
   Session,
   Settings,
@@ -274,7 +275,7 @@ export async function invokeMock<T>(cmd: string, args?: Record<string, unknown>)
       ] as ModelInfo[] as T;
     case "app_info":
       return {
-        version: "0.2.1",
+        version: "0.3.0",
         root: "C:\\Pulsar",
         data_dir: "C:\\Pulsar\\data",
         engine_dir: "C:\\Pulsar\\engine",
@@ -317,6 +318,11 @@ export async function invokeMock<T>(cmd: string, args?: Record<string, unknown>)
       if (idx >= 0) sessions.splice(idx, 1);
       delete messages[id];
       return undefined as T;
+    }
+    case "set_session_pinned": {
+      const s = sessions.find((x) => x.id === args?.sessionId);
+      if (s) s.pinned = Boolean(args?.pinned);
+      return s as T;
     }
     case "search_sessions": {
       const q = String(args?.query ?? "").toLowerCase();
@@ -365,9 +371,54 @@ export async function invokeMock<T>(cmd: string, args?: Record<string, unknown>)
           .some((q) => q && (p.title + p.snippet).toLowerCase().includes(q)),
       ) as LibraryPage[] as T;
     case "library_stats":
-      return { pages: 128, chunks: 1_842, bytes: 42_918_212, searches: 96, cache_hits: 41 } as LibraryStats as T;
+      return {
+        pages: 128,
+        chunks: 1_842,
+        bytes: 42_918_212,
+        searches: 96,
+        cache_hits: 41,
+        last_fetched_at: now - 1000 * 60 * 34,
+      } as LibraryStats as T;
     case "export_session":
       return sampleAnswer as T;
+    case "export_session_file":
+      return "C:\\Pulsar\\data\\exports\\demo.md" as T;
+    case "read_source": {
+      const page = mockLibrary.find((p) => p.url === args?.url) ?? mockLibrary[0];
+      return {
+        id: page.id,
+        url: page.url,
+        title: page.title,
+        domain: page.domain,
+        text:
+          `${page.title}\n\n${page.snippet}\n\n` +
+          "Сохранённый текст страницы доступен офлайн: Pulsar хранит прочитанные материалы в локальной библиотеке и подсвечивает фрагмент, который попал в ответ.",
+        snippet: page.snippet,
+        fetched_at: page.fetched_at,
+      } as T;
+    }
+    case "model_status":
+      return {
+        present: true,
+        path: "llm\\models\\qwen3-4b-instruct-2507-q4_k_m.gguf",
+        size: 2_497_281_120,
+        filename: "qwen3-4b-instruct-2507-q4_k_m.gguf",
+        expected_sha256:
+          "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
+      } as T;
+    case "download_model":
+      return "llm\\models\\qwen3-4b-instruct-2507-q4_k_m.gguf" as T;
+    case "cancel_model_download":
+      return undefined as T;
+    case "check_update":
+      return {
+        current: "0.3.0",
+        latest: "0.3.0",
+        has_update: false,
+        url: "https://github.com/zenixx5678/pulsar/releases/latest",
+        notes: "",
+        published_at: null,
+      } as T;
     case "open_url":
     case "reveal_data":
     case "clear_data":
@@ -385,6 +436,12 @@ export async function invokeMock<T>(cmd: string, args?: Record<string, unknown>)
     default:
       throw new Error(`Mock missing command: ${cmd}`);
   }
+}
+
+export function subscribeMockModelProgress(
+  _handler: (progress: ModelProgress) => void,
+): () => void {
+  return () => {};
 }
 
 export function subscribeMockEngine(handler: (status: EngineStatus) => void): () => void {

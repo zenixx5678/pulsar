@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Square } from "lucide-react";
+import { ArrowUp, Globe, Square } from "lucide-react";
 import { useStore } from "../lib/store";
 import type { ChatMode } from "../lib/types";
 import { pluralRu } from "../lib/utils";
 
 const MODES: { id: ChatMode; label: string; hint: string }[] = [
-  { id: "answer", label: "Ответ", hint: "локальная модель, без веба" },
   { id: "search", label: "Поиск", hint: "один проход по открытому вебу" },
   { id: "research", label: "Исследование", hint: "несколько запросов и глубокое чтение" },
+  { id: "library", label: "Библиотека", hint: "ответ по сохранённым страницам, без интернета" },
 ];
+
+const LOCAL_HINT = "локальная модель, без веба";
 
 export function Composer({ variant = "docked" }: { variant?: "docked" | "hero" }) {
   const [value, setValue] = useState("");
@@ -51,8 +53,10 @@ export function Composer({ variant = "docked" }: { variant?: "docked" | "hero" }
     }
   };
 
-  const hint = MODES.find((m) => m.id === mode)?.hint;
-  const sourceCount = mode === "research" ? settings?.research_sources ?? 16 : settings?.source_count ?? 8;
+  const hint = MODES.find((m) => m.id === mode)?.hint ?? LOCAL_HINT;
+  const sourceCount =
+    mode === "research" ? settings?.research_sources ?? 16 : settings?.source_count ?? 8;
+  const webOn = mode === "search" || mode === "research";
 
   return (
     <div className={`composer-wrap${variant === "hero" ? " composer-hero" : ""}`}>
@@ -66,7 +70,9 @@ export function Composer({ variant = "docked" }: { variant?: "docked" | "hero" }
           placeholder={
             mode === "research"
               ? "Опишите вопрос — Pulsar разложит его на запросы и прочитает источники…"
-              : "Спросите или поручите исследование…"
+              : mode === "library"
+                ? "Спросите по уже прочитанным страницам…"
+                : "Спросите или поручите исследование…"
           }
           aria-label="Запрос"
         />
@@ -84,11 +90,37 @@ export function Composer({ variant = "docked" }: { variant?: "docked" | "hero" }
                 {m.label}
               </button>
             ))}
+            {mode !== "library" && (
+              <button
+                type="button"
+                className={`web-toggle${webOn ? " is-active" : ""}`}
+                onClick={() => setMode(mode === "answer" ? "search" : "answer")}
+                aria-pressed={webOn}
+                title={
+                  webOn
+                    ? "Веб-поиск включён. Нажмите, чтобы отвечать только локальной моделью"
+                    : "Веб-поиск выключен: отвечает локальная модель"
+                }
+              >
+                <Globe size={13} />
+                <span>Веб</span>
+              </button>
+            )}
           </div>
           <div className="composer-right">
             {mode !== "answer" && (
-              <span className="composer-scope" title="Максимум источников на ответ">
-                до {sourceCount} {pluralRu(sourceCount, "источника", "источников", "источников")}
+              <span
+                className="composer-scope"
+                title={
+                  mode === "library"
+                    ? "Максимум сохранённых страниц для ответа"
+                    : "Максимум источников на ответ"
+                }
+              >
+                до {sourceCount}{" "}
+                {mode === "library"
+                  ? pluralRu(sourceCount, "страница", "страницы", "страниц")
+                  : pluralRu(sourceCount, "источника", "источников", "источников")}
               </span>
             )}
             {busy ? (
@@ -110,14 +142,14 @@ export function Composer({ variant = "docked" }: { variant?: "docked" | "hero" }
         </div>
       </div>
       <div className="composer-meta">
-        <span className="composer-engine">
-          <span className={`status-dot${engine?.state === "starting" ? " pulsing" : ""} state-${engine?.state ?? "stopped"}`} />
-          {engine?.state === "ready"
-            ? `${engine.model ?? "Qwen3-4B"} · ${((engine.ctx ?? 8192) / 1024) | 0}K`
-            : engine?.state === "starting"
-              ? "Движок загружается…"
-              : "Движок не запущен"}
-        </span>
+        {engine?.state !== "ready" && (
+          <span className="composer-engine">
+            <span
+              className={`status-dot${engine?.state === "starting" ? " pulsing" : ""} state-${engine?.state ?? "stopped"}`}
+            />
+            {engine?.state === "starting" ? "Движок загружается…" : "Движок не запущен"}
+          </span>
+        )}
         <span className="composer-hint">{hint}</span>
         <span className="composer-key">Enter — отправить · Shift+Enter — строка</span>
       </div>

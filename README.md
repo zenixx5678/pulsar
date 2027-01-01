@@ -14,13 +14,13 @@
 
 **Watch the 36-second demo (MP4)** — plays in your browser · [download from the repository](docs/media/pulsar-promo.mp4) · English captions; the app interface in the recording is Russian.
 
-**Version:** 0.2.1 · **Platform:** Windows 10/11 x64 · **UI language:** Russian
+**Version:** 0.3.0 · **Platform:** Windows 10/11 x64 · **UI language:** Russian
 
 **Download:** [latest release](https://github.com/zenixx5678/pulsar/releases/latest)
 
 ## Download and run
 
-1. Download `Pulsar-0.2.1-win64-portable.zip` from [Releases](https://github.com/zenixx5678/pulsar/releases/latest).
+1. Download `Pulsar-0.3.0-win64-portable.zip` from [Releases](https://github.com/zenixx5678/pulsar/releases/latest).
 2. Extract the archive to any folder.
 3. Download the model (~2.4 GB) and verify its SHA256:
 
@@ -33,6 +33,16 @@ The model is not included in the ZIP because GitHub limits each release asset to
 4. Run `Pulsar.exe`.
 
 > The executable is unsigned, so Windows SmartScreen may show a warning. Download only from this repository's Releases and verify `SHA256SUMS.txt`.
+
+## What's new in 0.3.0
+
+- **Pulsar remembers.** A new Library mode answers questions only from saved pages, with citations and no web requests. Short follow-ups keep the topic of the previous question.
+- **Built-in source reader.** Sources open as saved text in the right panel with the quoted fragment highlighted, plus a link to the original page.
+- **Model download inside the app.** If the model is missing, a wizard downloads it from Hugging Face with resume support, SHA256 verification, and a stop button.
+- **History that scales.** Search history with `Ctrl+P`, rename in place with `F2`, and pin important sessions to the top.
+- **Go deeper.** One click on the last answer starts a research pass that targets gaps in the previous answer.
+- **Export and updates.** Save a conversation to `data/exports/*.md` and check for new releases from Settings.
+- **Cleaner workspace.** Engine tuning and diagnostics moved under an expandable section; the composer now uses a Web toggle instead of a separate Answer tab.
 
 ## What's new in 0.2.1
 
@@ -107,7 +117,7 @@ If the model is missing, `Pulsar.exe` reports it; run `scripts\fetch-model.ps1` 
 The release includes `SHA256SUMS.txt`. To check a downloaded file:
 
 ```powershell
-Get-FileHash .\Pulsar-0.2.1-win64-portable.zip -Algorithm SHA256
+Get-FileHash .\Pulsar-0.3.0-win64-portable.zip -Algorithm SHA256
 ```
 
 The hash must match the corresponding line in `SHA256SUMS.txt`. For the model:

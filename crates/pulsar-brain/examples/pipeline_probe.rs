@@ -89,6 +89,7 @@ async fn main() {
         ),
         history: vec![],
         cancel: Arc::new(AtomicBool::new(false)),
+        deepen: false,
     };
 
     let sink = ProbeSink {
